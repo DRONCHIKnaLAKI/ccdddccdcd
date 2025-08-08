@@ -1,0 +1,299 @@
+import { useState, useEffect, useCallback } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getFirestore, collection, getDocs, addDoc } from 'firebase/firestore';
+import Map, { Marker, Popup, NavigationControl } from 'react-map-gl';
+import 'mapbox-gl/dist/mapbox-gl.css';
+
+// Конфигурация Firebase (ваши ключи)
+const firebaseConfig = {
+  apiKey: "AIzaSyDTeAcX6tikcCeZ6wLVbRCz2dceHNfad7U",
+  authDomain: "sportui-d80f2.firebaseapp.com",
+  projectId: "sportui-d80f2",
+  storageBucket: "sportui-d80f2.appspot.com",
+  messagingSenderId: "391419524354",
+  appId: "1:391419524354:web:7484d9588935ac24927e1b"
+};
+
+// Инициализация Firebase
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// Токен Mapbox (ваш)
+const MAPBOX_TOKEN = 'pk.eyJ1IjoiZHJvbmxveCIsImEiOiJjbWUydmllbGUwMG1jMm1zYnNwMHF6cmw0In0.OKrqf-8lsIIfTczLqOnaLQ';
+
+export default function SportMapApp() {
+  // Состояния приложения
+  const [viewport, setViewport] = useState({
+    latitude: 50.4501,
+    longitude: 30.5234,
+    zoom: 12
+  });
+  const [clubs, setClubs] = useState([]);
+  const [selectedClub, setSelectedClub] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [newClubMode, setNewClubMode] = useState(false);
+  const [clickedLocation, setClickedLocation] = useState(null);
+  
+  // Форма нового клуба
+  const [clubForm, setClubForm] = useState({
+    name: '',
+    sport: 'футбол',
+    address: '',
+    phone: ''
+  });
+
+  // Загрузка данных из Firestore
+  const loadClubs = useCallback(async () => {
+    try {
+      const querySnapshot = await getDocs(collection(db, "clubs"));
+      const clubsData = querySnapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      setClubs(clubsData);
+      setLoading(false);
+    } catch (error) {
+      console.error("Ошибка загрузки:", error);
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadClubs();
+  }, [loadClubs]);
+
+  // Обработчик клика по карте
+  const handleMapClick = (e) => {
+    if (newClubMode) {
+      setClickedLocation({
+        lat: e.lngLat.lat,
+        lng: e.lngLat.lng
+      });
+    }
+  };
+
+  // Добавление нового клуба
+  const addNewClub = async () => {
+    if (!clickedLocation || !clubForm.name) return;
+    
+    try {
+      await addDoc(collection(db, "clubs"), {
+        ...clubForm,
+        location: clickedLocation,
+        createdAt: new Date()
+      });
+      loadClubs();
+      setNewClubMode(false);
+      setClickedLocation(null);
+      setClubForm({
+        name: '',
+        sport: 'футбол',
+        address: '',
+        phone: ''
+      });
+    } catch (error) {
+      console.error("Ошибка добавления:", error);
+    }
+  };
+
+  // Иконки для видов спорта
+  const sportIcons = {
+    'футбол': '⚽',
+    'баскетбол': '🏀',
+    'теннис': '🎾',
+    'плавание': '🏊',
+    'бокс': '🥊',
+    'волейбол': '🏐',
+    'гандбол': '🤾',
+    'легкая атлетика': '🏃'
+  };
+
+  return (
+    <div style={{ width: '100vw', height: '100vh', position: 'relative' }}>
+      {/* Панель управления */}
+      <div style={{
+        position: 'absolute',
+        top: 10,
+        left: 10,
+        zIndex: 100,
+        background: 'white',
+        padding: '15px',
+        borderRadius: '8px',
+        boxShadow: '0 2px 10px rgba(0,0,0,0.1)',
+        maxWidth: '300px'
+      }}>
+        <h2 style={{ marginTop: 0 }}>Спортивные клубы</h2>
+        
+        {loading ? (
+          <p>Загрузка данных...</p>
+        ) : (
+          <p>Найдено: {clubs.length} клубов</p>
+        )}
+
+        <button 
+          style={{
+            background: newClubMode ? '#ff4444' : '#4285F4',
+            color: 'white',
+            border: 'none',
+            padding: '8px 12px',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            margin: '10px 0'
+          }}
+          onClick={() => setNewClubMode(!newClubMode)}
+        >
+          {newClubMode ? 'Отменить' : 'Добавить клуб'}
+        </button>
+
+        {newClubMode && clickedLocation && (
+          <div style={{ marginTop: '15px' }}>
+            <h4>Новый клуб</h4>
+            <div style={{ marginBottom: '10px' }}>
+              <input
+                type="text"
+                placeholder="Название клуба"
+                value={clubForm.name}
+                onChange={(e) => setClubForm({...clubForm, name: e.target.value})}
+                style={{ width: '100%', padding: '8px' }}
+              />
+            </div>
+            <div style={{ marginBottom: '10px' }}>
+              <select
+                value={clubForm.sport}
+                onChange={(e) => setClubForm({...clubForm, sport: e.target.value})}
+                style={{ width: '100%', padding: '8px' }}
+              >
+                {Object.keys(sportIcons).map(sport => (
+                  <option key={sport} value={sport}>
+                    {sportIcons[sport]} {sport}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div style={{ marginBottom: '10px' }}>
+              <input
+                type="text"
+                placeholder="Адрес"
+                value={clubForm.address}
+                onChange={(e) => setClubForm({...clubForm, address: e.target.value})}
+                style={{ width: '100%', padding: '8px' }}
+              />
+            </div>
+            <div style={{ marginBottom: '10px' }}>
+              <input
+                type="text"
+                placeholder="Телефон"
+                value={clubForm.phone}
+                onChange={(e) => setClubForm({...clubForm, phone: e.target.value})}
+                style={{ width: '100%', padding: '8px' }}
+              />
+            </div>
+            <button
+              onClick={addNewClub}
+              style={{
+                background: '#34a853',
+                color: 'white',
+                border: 'none',
+                padding: '8px 12px',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                width: '100%'
+              }}
+            >
+              Сохранить
+            </button>
+          </div>
+        )}
+
+        {newClubMode && !clickedLocation && (
+          <p style={{ color: '#666', marginTop: '10px' }}>
+            Кликните на карте, чтобы указать местоположение
+          </p>
+        )}
+      </div>
+
+      {/* Карта */}
+      <Map
+        {...viewport}
+        mapStyle="mapbox://styles/mapbox/streets-v11"
+        mapboxAccessToken={MAPBOX_TOKEN}
+        onMove={(evt) => setViewport(evt.viewState)}
+        onClick={handleMapClick}
+      >
+        <NavigationControl showCompass={false} />
+
+        {/* Маркеры существующих клубов */}
+        {clubs.map(club => (
+          <Marker
+            key={club.id}
+            longitude={club.location.lng}
+            latitude={club.location.lat}
+            onClick={() => setSelectedClub(club)}
+          >
+            <div style={{ 
+              fontSize: '24px',
+              cursor: 'pointer',
+              transform: 'translate(-50%, -50%)',
+              filter: selectedClub?.id === club.id ? 'drop-shadow(0 0 8px rgba(0,0,0,0.5))' : 'none'
+            }}>
+              {sportIcons[club.sport] || '🏟️'}
+            </div>
+          </Marker>
+        ))}
+
+        {/* Маркер нового клуба */}
+        {newClubMode && clickedLocation && (
+          <Marker
+            longitude={clickedLocation.lng}
+            latitude={clickedLocation.lat}
+          >
+            <div style={{ 
+              fontSize: '24px',
+              transform: 'translate(-50%, -50%)',
+              filter: 'drop-shadow(0 0 8px rgba(0,255,0,0.7))'
+            }}>
+              📍
+            </div>
+          </Marker>
+        )}
+
+        {/* Попап с информацией о клубе */}
+        {selectedClub && (
+          <Popup
+            longitude={selectedClub.location.lng}
+            latitude={selectedClub.location.lat}
+            onClose={() => setSelectedClub(null)}
+            anchor="bottom"
+            closeButton={false}
+            offset={20}
+          >
+            <div style={{ padding: '10px', maxWidth: '250px' }}>
+              <h3 style={{ marginTop: 0 }}>{selectedClub.name}</h3>
+              <p>🎯 {selectedClub.sport}</p>
+              {selectedClub.address && <p>📍 {selectedClub.address}</p>}
+              {selectedClub.phone && <p>📞 {selectedClub.phone}</p>}
+              <button 
+                style={{
+                  background: '#4285F4',
+                  color: 'white',
+                  border: 'none',
+                  padding: '8px 12px',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  marginTop: '8px',
+                  width: '100%'
+                }}
+                onClick={() => window.open(
+                  `https://www.google.com/maps/dir/?api=1&destination=${selectedClub.location.lat},${selectedClub.location.lng}`,
+                  '_blank'
+                )}
+              >
+                Построить маршрут
+              </button>
+            </div>
+          </Popup>
+        )}
+      </Map>
+    </div>
+  );
+}
